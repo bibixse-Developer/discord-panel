@@ -7,7 +7,7 @@ app.use(cors());
 app.use(express.json());
 
 // GANTI DENGAN TOKEN BARU SETELAH RESET TOKEN!
-const BOT_TOKEN = 'TOKEN_BOT_BARU_ANDA';
+const BOT_TOKEN = 'MTUzMzQ2NDM2ODI4Nzg0MjQ3Ng.GnMMPL.ECuvPbGbcOB6YV-PJQVVSVJrc9GG0wH6gHQvUQ';
 
 const client = new Client({
     intents: [

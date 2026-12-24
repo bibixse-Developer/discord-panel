@@ -213,6 +213,10 @@
             z-index: 2;
         }
 
+        .bot-status-dot.offline {
+            background-color: #ed4245;
+        }
+
         .bot-info {
             display: flex;
             flex-direction: column;
@@ -433,7 +437,7 @@
             <div class="channels-header">
                 <span id="current-server-name">Memuat Server...</span>
             </div>
-            
+
             <div class="channels-list" id="channels-list">
                 <span style="color: var(--text-muted); font-size: 13px; padding: 8px; display:block;">Menghubungkan...</span>
             </div>
@@ -441,11 +445,11 @@
             <div class="bot-profile-bar">
                 <div class="bot-avatar" id="bot-avatar-box">
                     🤖
-                    <div class="bot-status-dot"></div>
+                    <div class="bot-status-dot offline" id="bot-status-dot"></div>
                 </div>
                 <div class="bot-info">
                     <div class="bot-name"><span id="bot-username-text">Bot Panel</span> <span class="app-badge">APP</span></div>
-                    <span style="font-size: 11px; color: var(--text-muted);">Online</span>
+                    <span id="bot-status-label" style="font-size: 11px; color: var(--text-muted);">Offline</span>
                 </div>
             </div>
         </div>
@@ -521,22 +525,45 @@
             document.getElementById('color-hex-text').innerText = color;
         }
 
+        function setBotStatus(online, text) {
+            const dot = document.getElementById('bot-status-dot');
+            const label = document.getElementById('bot-status-label');
+            if (dot) dot.classList.toggle('offline', !online);
+            if (label) {
+                label.innerText = text || (online ? 'Online' : 'Offline');
+                label.style.color = online ? 'var(--green)' : '#ed4245';
+            }
+        }
+
         async function fetchGuilds() {
             try {
-                const res = await fetch('http://localhost:3000/api/guilds');
+                const res = await fetch('/api/guilds');
                 const data = await res.json();
-                guildsData = data.guilds;
+
+                if (!res.ok || !data.online) {
+                    setBotStatus(false, data.error || 'Offline');
+                    document.getElementById('channels-list').innerHTML =
+                        `<span style="color: #ed4245; padding: 8px; display:block; font-size: 13px;">❌ ${data.error || 'Bot offline!'}</span>`;
+                    return;
+                }
+
+                guildsData = Array.isArray(data.guilds) ? data.guilds : [];
+                setBotStatus(true, 'Online');
 
                 if (data.bot) {
-                    document.getElementById('bot-username-text').innerText = data.bot.username;
-                    if (data.bot.avatar) {
-                        document.getElementById('bot-avatar-box').innerHTML = `<img src="${data.bot.avatar}" alt="bot"><div class="bot-status-dot"></div>`;
-                    }
+                    document.getElementById('bot-username-text').innerText = data.bot.username || 'Bot Panel';
+                    const avatarHtml = data.bot.avatar
+                        ? `<img src="${data.bot.avatar}" alt="bot">`
+                        : '🤖';
+                    document.getElementById('bot-avatar-box').innerHTML =
+                        `${avatarHtml}<div class="bot-status-dot" id="bot-status-dot"></div>`;
                 }
 
                 renderServers();
             } catch (err) {
-                document.getElementById('channels-list').innerHTML = `<span style="color: #ed4245; padding: 8px; display:block; font-size: 13px;">❌ Bot offline! Restart <b>node bot.js</b></span>`;
+                setBotStatus(false, 'Terputus');
+                document.getElementById('channels-list').innerHTML =
+                    `<span style="color: #ed4245; padding: 8px; display:block; font-size: 13px;">❌ Gagal terhubung ke server</span>`;
             }
         }
 
@@ -544,11 +571,18 @@
             const sidebar = document.getElementById('servers-sidebar');
             sidebar.innerHTML = '';
 
+            if (!guildsData.length) {
+                document.getElementById('current-server-name').innerText = 'Tidak ada server';
+                document.getElementById('channels-list').innerHTML =
+                    `<span style="color: var(--text-muted); padding: 8px; display:block; font-size: 13px;">Bot belum masuk ke server mana pun.</span>`;
+                return;
+            }
+
             guildsData.forEach((guild, index) => {
                 const initials = guild.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
                 const div = document.createElement('div');
                 div.className = `server-icon ${index === 0 ? 'active' : ''}`;
-                
+
                 if (guild.icon) {
                     div.innerHTML = `<img src="${guild.icon}" alt="server">`;
                 } else {
@@ -561,9 +595,9 @@
                     selectServer(guild.id);
                 };
                 sidebar.appendChild(div);
-
-                if (index === 0) selectServer(guild.id);
             });
+
+            selectServer(guildsData[0].id);
         }
 
         function createChannelElement(channel, isFirst) {
@@ -582,14 +616,18 @@
 
         function selectServer(guildId) {
             selectedGuildId = guildId;
+            selectedChannelId = null;
             const guild = guildsData.find(g => g.id === guildId);
+            if (!guild) return;
+
             document.getElementById('current-server-name').innerText = guild.name;
+            document.getElementById('current-channel-name').innerText = 'pilih-channel';
 
             const channelsList = document.getElementById('channels-list');
             channelsList.innerHTML = '';
             let firstSelected = false;
 
-            if (guild.uncategorized && guild.uncategorized.length > 0) {
+            if (Array.isArray(guild.uncategorized) && guild.uncategorized.length > 0) {
                 guild.uncategorized.forEach(ch => {
                     const isFirst = !firstSelected;
                     if (isFirst) {
@@ -601,7 +639,7 @@
                 });
             }
 
-            if (guild.categories && guild.categories.length > 0) {
+            if (Array.isArray(guild.categories) && guild.categories.length > 0) {
                 guild.categories.forEach(cat => {
                     const catGroup = document.createElement('div');
                     catGroup.className = 'category-group';
@@ -629,6 +667,10 @@
                     channelsList.appendChild(catGroup);
                 });
             }
+
+            if (!firstSelected) {
+                channelsList.innerHTML = `<span style="color: var(--text-muted); padding: 8px; display:block; font-size: 13px;">Tidak ada channel teks.</span>`;
+            }
         }
 
         async function sendMessage() {
@@ -647,7 +689,7 @@
             resMsg.innerText = '⏳ Mengirim...';
 
             try {
-                const response = await fetch('http://localhost:3000/api/send', {
+                const response = await fetch('/api/send', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ guildId: selectedGuildId, channelId: selectedChannelId, message, embedTitle, embedDesc, embedColor })
@@ -670,6 +712,7 @@
         }
 
         fetchGuilds();
+        setInterval(fetchGuilds, 8000);
     </script>
 </body>
 </html>

@@ -501,6 +501,7 @@
         let guildsData = [];
         let selectedGuildId = null;
         let selectedChannelId = null;
+        const collapsedCategories = new Set();
 
         function toggleDrawer(show) {
             const sidebar = document.getElementById('sidebar-wrapper');
@@ -557,6 +558,7 @@
                         : '🤖';
                     document.getElementById('bot-avatar-box').innerHTML =
                         `${avatarHtml}<div class="bot-status-dot" id="bot-status-dot"></div>`;
+                    setBotStatus(true, 'Online');
                 }
 
                 renderServers();
@@ -572,16 +574,22 @@
             sidebar.innerHTML = '';
 
             if (!guildsData.length) {
+                selectedGuildId = null;
+                selectedChannelId = null;
                 document.getElementById('current-server-name').innerText = 'Tidak ada server';
+                document.getElementById('current-channel-name').innerText = 'pilih-channel';
                 document.getElementById('channels-list').innerHTML =
                     `<span style="color: var(--text-muted); padding: 8px; display:block; font-size: 13px;">Bot belum masuk ke server mana pun.</span>`;
                 return;
             }
 
-            guildsData.forEach((guild, index) => {
+            const activeGuild = guildsData.find(g => g.id === selectedGuildId) || guildsData[0];
+            selectedGuildId = activeGuild.id;
+
+            guildsData.forEach((guild) => {
                 const initials = guild.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
                 const div = document.createElement('div');
-                div.className = `server-icon ${index === 0 ? 'active' : ''}`;
+                div.className = `server-icon ${guild.id === selectedGuildId ? 'active' : ''}`;
 
                 if (guild.icon) {
                     div.innerHTML = `<img src="${guild.icon}" alt="server">`;
@@ -590,6 +598,7 @@
                 }
 
                 div.onclick = () => {
+                    selectedChannelId = null;
                     document.querySelectorAll('.server-icon').forEach(el => el.classList.remove('active'));
                     div.classList.add('active');
                     selectServer(guild.id);
@@ -597,12 +606,12 @@
                 sidebar.appendChild(div);
             });
 
-            selectServer(guildsData[0].id);
+            selectServer(selectedGuildId);
         }
 
-        function createChannelElement(channel, isFirst) {
+        function createChannelElement(channel, isActive) {
             const div = document.createElement('div');
-            div.className = `channel-item ${isFirst ? 'active' : ''}`;
+            div.className = `channel-item ${isActive ? 'active' : ''}`;
             div.innerHTML = `<span style="color: var(--text-muted);">#</span> ${channel.name}`;
             div.onclick = () => {
                 document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
@@ -616,60 +625,66 @@
 
         function selectServer(guildId) {
             selectedGuildId = guildId;
-            selectedChannelId = null;
             const guild = guildsData.find(g => g.id === guildId);
             if (!guild) return;
 
             document.getElementById('current-server-name').innerText = guild.name;
-            document.getElementById('current-channel-name').innerText = 'pilih-channel';
+
+            const allChannels = [
+                ...(Array.isArray(guild.uncategorized) ? guild.uncategorized : []),
+                ...(Array.isArray(guild.categories) ? guild.categories.flatMap(c => c.channels || []) : [])
+            ];
+
+            if (!allChannels.length) {
+                selectedChannelId = null;
+                document.getElementById('current-channel-name').innerText = 'pilih-channel';
+                document.getElementById('channels-list').innerHTML =
+                    `<span style="color: var(--text-muted); padding: 8px; display:block; font-size: 13px;">Tidak ada channel teks.</span>`;
+                return;
+            }
+
+            const activeChannel = allChannels.find(ch => ch.id === selectedChannelId) || allChannels[0];
+            selectedChannelId = activeChannel.id;
+            document.getElementById('current-channel-name').innerText = activeChannel.name;
 
             const channelsList = document.getElementById('channels-list');
             channelsList.innerHTML = '';
-            let firstSelected = false;
 
             if (Array.isArray(guild.uncategorized) && guild.uncategorized.length > 0) {
                 guild.uncategorized.forEach(ch => {
-                    const isFirst = !firstSelected;
-                    if (isFirst) {
-                        selectedChannelId = ch.id;
-                        document.getElementById('current-channel-name').innerText = ch.name;
-                        firstSelected = true;
-                    }
-                    channelsList.appendChild(createChannelElement(ch, isFirst));
+                    channelsList.appendChild(createChannelElement(ch, ch.id === selectedChannelId));
                 });
             }
 
             if (Array.isArray(guild.categories) && guild.categories.length > 0) {
                 guild.categories.forEach(cat => {
+                    const catKey = `${guild.id}:${cat.id || cat.name}`;
                     const catGroup = document.createElement('div');
-                    catGroup.className = 'category-group';
+                    catGroup.className = `category-group ${collapsedCategories.has(catKey) ? 'collapsed' : ''}`;
 
                     const catHeader = document.createElement('div');
                     catHeader.className = 'category-header';
                     catHeader.innerHTML = `<span class="category-arrow">⌄</span> <span>${cat.name}</span>`;
-                    catHeader.onclick = () => catGroup.classList.toggle('collapsed');
+                    catHeader.onclick = () => {
+                        catGroup.classList.toggle('collapsed');
+                        if (catGroup.classList.contains('collapsed')) {
+                            collapsedCategories.add(catKey);
+                        } else {
+                            collapsedCategories.delete(catKey);
+                        }
+                    };
 
                     const catChannels = document.createElement('div');
                     catChannels.className = 'category-channels';
 
-                    cat.channels.forEach(ch => {
-                        const isFirst = !firstSelected;
-                        if (isFirst) {
-                            selectedChannelId = ch.id;
-                            document.getElementById('current-channel-name').innerText = ch.name;
-                            firstSelected = true;
-                        }
-                        catChannels.appendChild(createChannelElement(ch, isFirst));
+                    (cat.channels || []).forEach(ch => {
+                        catChannels.appendChild(createChannelElement(ch, ch.id === selectedChannelId));
                     });
 
                     catGroup.appendChild(catHeader);
                     catGroup.appendChild(catChannels);
                     channelsList.appendChild(catGroup);
                 });
-            }
-
-            if (!firstSelected) {
-                channelsList.innerHTML = `<span style="color: var(--text-muted); padding: 8px; display:block; font-size: 13px;">Tidak ada channel teks.</span>`;
             }
         }
 
@@ -692,7 +707,14 @@
                 const response = await fetch('/api/send', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ guildId: selectedGuildId, channelId: selectedChannelId, message, embedTitle, embedDesc, embedColor })
+                    body: JSON.stringify({
+                        guildId: selectedGuildId,
+                        channelId: selectedChannelId,
+                        message,
+                        embedTitle,
+                        embedDesc,
+                        embedColor
+                    })
                 });
 
                 const result = await response.json();

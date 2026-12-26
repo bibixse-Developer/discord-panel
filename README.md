@@ -1,1 +1,0 @@
-Before You Running A Bot Discord Change A Token

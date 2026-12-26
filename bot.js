@@ -9,7 +9,7 @@ app.use(cors());
 app.use(express.json());
 
 const PORT = Number(process.env.PORT) || 3000;
-const BOT_TOKEN = process.env.BOT_TOKEN || 'MTUzMzQ2NDM2ODI4Nzg0MjQ3Ng.GSISjv.laq3zOJkAot8MYwvmcDGEz9pR5e94Pq6rYrY0w';
+const BOT_TOKEN = process.env.BOT_TOKEN || 'token Here';
 
 const candidateHtmlPaths = [
     path.join(__dirname, 'public', 'index.html'),
